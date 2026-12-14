@@ -1,0 +1,139 @@
+<!--meta {
+  "title": "Preguntas sobre SyTube: Guía y respuestas",
+  "description": "Respuestas sobre SyTube: inicio de sesión, qué APK elegir, actualizaciones, Google Play Services, guardar vídeos para verlos sin conexión, enviar a la TV y características.",
+  "faqld": true
+} -->
+    <section class="page-head">
+      <div class="wrap">
+        <p class="kicker">Preguntas</p>
+        <h1>Preguntas y respuestas.</h1>
+        <p class="lead">¿Falta algo? Conéctate con nosotros en <a href="https://discord.gg/xu3v6euSHq">Discord</a>.</p>
+      </div>
+    </section>
+
+    <section class="block" aria-labelledby="faq-about">
+      <div class="wrap two">
+        <h2 id="faq-about">Sobre SyTube</h2>
+        <div class="faq">
+          <details id="official">
+            <summary>¿SyTube es oficial?</summary>
+            <div><p>No. SyTube es un proyecto de código abierto independiente (licencia MIT). No está afiliado a Google LLC ni a YouTube, ni recibe su financiación, autorización o respaldo.</p></div>
+          </details>
+          <details id="features-overview">
+            <summary>¿Qué hace especial a SyTube en el móvil?</summary>
+            <div><p>SyTube está diseñado específicamente para smartphones: interfaz táctil cristal líquido, gestos de volumen y brillo, imagen en imagen, reproducción en segundo plano con pantalla apagada, descargas para ver sin conexión y acceso directo a InnerTube sin servicios de Google Play ni microG.</p></div>
+          </details>
+          <details id="compare">
+            <summary>¿En qué se diferencia de NewPipe, LibreTube o ReVanced?</summary>
+            <div><p>Todas son buenas apps, y cuál te encaja depende de lo que busques. NewPipe y LibreTube no inician sesión con una cuenta de Google: guardan tus suscripciones en el móvil o en un servidor de Piped. ReVanced parchea la app oficial y necesita GmsCore si no tienes root. SyTube utiliza el flujo estándar de Google por código de dispositivo, así que accedes a tu cuenta real sin Google Play Services ni root.</p></div>
+          </details>
+          <details id="open-source">
+            <summary>¿SyTube es de código abierto?</summary>
+            <div><p>Sí. SyTube es completamente de código abierto bajo la licencia permisiva MIT. Cualquiera puede inspeccionar el código, compilar APKs desde el código fuente o contribuir mejoras.</p></div>
+          </details>
+          <details id="ai">
+            <summary>¿Está hecho con IA?</summary>
+            <div><p>Sí, en gran parte. SyTube se mantiene con asistentes de programación con IA, Claude y Codex; los commits lo indican. El responsable dirige y revisa ese trabajo y usa la app a diario. Cada registro de versión indica qué se comprobó en un móvil real, qué solo se comprobó con pruebas automáticas y qué sigue pendiente.</p></div>
+          </details>
+          <details id="donations">
+            <summary>¿Por qué no acepta donaciones?</summary>
+            <div><p>SyTube es completamente gratis y comunitario. No acepta donaciones ni cobra suscripciones. Si disfrutas de la app, compártela con amigos.</p></div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" aria-labelledby="faq-install">
+      <div class="wrap two">
+        <h2 id="faq-install">Instalación y actualizaciones</h2>
+        <div class="faq">
+          <details id="which-apk">
+            <summary>¿Qué APK elijo?</summary>
+            <div><p><code>arm64-v8a</code> sirve para casi cualquier móvil de los últimos ocho años, más o menos. <code>armeabi-v7a</code> es para móviles antiguos de 32 bits, <code>universal</code> funciona en cualquier móvil ARM si tienes dudas (ocupa más) y <code>x86</code> es para dispositivos x86 antiguos y emuladores. SyTube necesita Android 7.0 o posterior. Los cuatro están en la <a href="{{download_href}}">página de descarga</a>.</p></div>
+          </details>
+          <details id="gms">
+            <summary>¿Necesita Google Play Services, microG, root o ReVanced?</summary>
+            <div><p>No. SyTube no es una app de YouTube parcheada. Inicia sesión con un código, como una TV, así que no necesita Google Play Services ni nada que los sustituya, y su APK no contiene ninguna biblioteca de Google Play Services.</p></div>
+          </details>
+          <details id="updates">
+            <summary>¿Cómo se actualiza?</summary>
+            <div><p>SyTube comprueba si hay una versión nueva en GitHub y te la ofrece en la app; después, el instalador de Android la instala encima de la anterior y conserva tu cuenta y tus ajustes. También puedes añadir <code>https://github.com/Syuhadak27/SyTube</code> a <a href="https://obtainium.imranr.dev">Obtainium</a>, o instalar tú un APK más nuevo encima del anterior.</p></div>
+          </details>
+          <details id="safe">
+            <summary>¿Es seguro? ¿Quién firma el APK?</summary>
+            <div><p>Todos los APK de SyTube están firmados con la misma clave, que es del responsable, <a href="https://github.com/aleixrodriala">@aleixrodriala</a>. Desde la 1.10.3, GitHub Actions compila y firma los APK a partir del código etiquetado, y cada archivo tiene una atestación de compilación. Cada versión incluye una suma SHA-256 y un análisis de VirusTotal de cada APK. La app no tiene analíticas, ni informes de errores, ni SDK de anuncios. Cómo comprobar cada cosa está en la <a href="{{trust_href}}">página de seguridad</a>.</p></div>
+          </details>
+          <details id="verification">
+            <summary>¿La verificación de desarrolladores de Google bloqueará SyTube?</summary>
+            <div><p>De momento no, según Google. El requisito que empezó el 30 de septiembre de 2026 afecta a las apps que se instalan desde tiendas participantes, como Google Play, en algunas regiones y en dispositivos Android certificados. <a href="https://developer.android.com/developer-verification/guides/faq">Las preguntas frecuentes de Google</a> dicen que, si los usuarios instalan una app directamente, «these new verification requirements won't apply to your app yet» (estos nuevos requisitos aún no se aplicarán a tu app). SyTube se instala desde GitHub, es decir, directamente. Google prevé extenderlo a todo el mundo en 2027, con un «flujo avanzado»: un ajuste que se hace una sola vez y permite instalar apps de desarrolladores no verificados tras aceptar los riesgos. Qué hará SyTube en 2027 aún no está decidido.</p></div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" aria-labelledby="faq-account">
+      <div class="wrap two">
+        <h2 id="faq-account">Tu cuenta</h2>
+        <div class="faq">
+          <details id="sign-in">
+            <summary>¿Cómo inicio sesión?</summary>
+            <div>
+              <ol class="steps">
+                <li>Abre la pestaña <strong>Tú</strong> y toca la fila de la cuenta. SyTube te muestra un código corto.</li>
+                <li>Toca <strong>Continuar con Google</strong>. Se abre la propia página de Google: elige tu cuenta y permite el acceso. Puede mencionar una TV, porque SyTube inicia sesión igual que una TV.</li>
+                <li>Vuelve a SyTube. La sesión se completa sola.</li>
+              </ol>
+              <p>Tu contraseña solo se escribe en la página de Google, nunca en SyTube, e iniciar sesión es opcional. El token se guarda en tu móvil y nunca se envía al desarrollador (las copias de seguridad que actives pueden incluirlo). Puedes revocarlo cuando quieras en <a href="https://myaccount.google.com/security">myaccount.google.com/security</a>, en <em>Tus conexiones con aplicaciones y servicios de terceros</em>.</p>
+            </div>
+          </details>
+          <details id="accounts">
+            <summary>¿Puedo usar más de una cuenta?</summary>
+            <div><p>Sí. SyTube guarda varias cuentas con un selector, o ninguna: cuando ya tienes una, la fila de la cuenta abre el selector, desde donde puedes añadir otra. Sin iniciar sesión, YouTube sigue personalizando Inicio según lo que ves en ese móvil.</p></div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" aria-labelledby="faq-using">
+      <div class="wrap two">
+        <h2 id="faq-using">Uso</h2>
+        <div class="faq">
+          <details id="offline">
+            <summary>¿Puedo guardar vídeos para verlos sin conexión?</summary>
+            <div><p>Sí. Elige una calidad de hasta 1080p, o quédate solo con el audio. Los vídeos guardados se reproducen sin conexión en el mismo reproductor y aparecen en tu galería. Los subtítulos no se guardan con ellos, los directos y los estrenos no se pueden guardar, y una lista no se puede guardar entera de una vez. Guarda solo lo que la ley y las condiciones de la plataforma te permitan.</p></div>
+          </details>
+          <details id="background">
+            <summary>¿Sigue sonando con la pantalla apagada?</summary>
+            <div><p>Sí. Se reproduce en segundo plano con controles en la pantalla de bloqueo y en los auriculares, y en imagen en imagen desde Android 8. Desliza el vídeo hacia abajo y sigue sonando en un minirreproductor mientras navegas.</p></div>
+          </details>
+          <details id="cast">
+            <summary>¿Puedo verlo en la TV?</summary>
+            <div><p>Sí. Puedes enviar vídeos a un Chromecast, Android TV o Smart TV directamente desde SyTube, o vincular mediante un código de TV.</p></div>
+          </details>
+          <details id="shorts">
+            <summary>¿Hay Shorts?</summary>
+            <div><p>No. Los Shorts no aparecen en Inicio, Suscripciones, Historial, la búsqueda, los canales, las listas ni A continuación, y la reproducción automática se los salta. Un enlace a un Short que te compartan sigue abriéndose, en el reproductor normal.</p></div>
+          </details>
+          <details id="languages">
+            <summary>¿En qué idiomas está?</summary>
+            <div><p>La interfaz de SyTube está en inglés y español, y los mensajes del núcleo admiten unos 45 idiomas. Cualquier ayuda con más traducciones es bienvenida: mira <a href="https://github.com/Syuhadak27/SyTube/blob/main/TRANSLATING.md">TRANSLATING.md</a> (en inglés).</p></div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" aria-labelledby="faq-problems">
+      <div class="wrap two">
+        <h2 id="faq-problems">Problemas</h2>
+        <div class="faq">
+          <details id="wont-play">
+            <summary>Un vídeo no se reproduce. ¿Qué hago?</summary>
+            <div><p>YouTube a veces rechaza un vídeo o una cuenta. SyTube lo reintenta por otras vías, pero algunos vídeos siguen sin poder reproducirse: algunos solo funcionan en la app de YouTube o tras una compra, como las películas de pago y parte de la música. Si uno sigue fallando, <a href="https://github.com/Syuhadak27/SyTube/issues/new/choose">abre una incidencia</a> con el enlace del vídeo y tu versión de SyTube.</p></div>
+          </details>
+          <details id="report">
+            <summary>¿Dónde informo de un fallo o pido una función?</summary>
+            <div><p>Conéctate con la comunidad en <a href="https://discord.gg/xu3v6euSHq">Discord</a>.</p></div>
+          </details>
+        </div>
+      </div>
+    </section>

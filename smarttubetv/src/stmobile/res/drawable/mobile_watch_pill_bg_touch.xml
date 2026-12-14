@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NEWTUBE(touch): the watch-page pill drawn 36dp tall inside a 48dp touch target.
+     Refined with a 20dp rounded ripple mask so tactile tap feedback clips smoothly
+     to the glass capsule shape without bleeding into inset borders. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetTop="6dp"
+    android:insetBottom="6dp">
+    <ripple android:color="?android:attr/colorControlHighlight">
+        <item android:id="@android:id/mask">
+            <shape android:shape="rectangle">
+                <corners android:radius="20dp" />
+                <solid android:color="@android:color/white" />
+            </shape>
+        </item>
+        <item android:drawable="@drawable/mobile_watch_pill_bg" />
+    </ripple>
+</inset>
