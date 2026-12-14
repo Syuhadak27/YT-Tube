@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="update_urls">
+        <!-- YT Tube OTA update manifests.
+             Repo: github.com/Syuhadak27/YT-Tube (username pemilik, 2026-12-14).
+             File yttube.json dihasilkan tools/update_manifest.py saat rilis dan
+             di-upload sebagai aset GitHub Release (lihat .github/workflows/release.yml).
+             JANGAN arahkan ke repo SyTube: versionCode-nya lebih besar dan paketnya beda (com.sytube). -->
+        <item>https://github.com/Syuhadak27/YT-Tube/releases/latest/download/yttube.json</item>
+        <item>https://github.com/Syuhadak27/YT-Tube/releases/download/latest/yttube.json</item>
+    </string-array>
+</resources>

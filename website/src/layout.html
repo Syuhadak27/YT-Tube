@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; media-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>{{title}}</title>
+  <meta name="description" content="{{description}}">
+  <link rel="canonical" href="{{canonical}}">
+  <link rel="alternate" hreflang="en" href="{{alt_en}}">
+  <link rel="alternate" hreflang="es" href="{{alt_es}}">
+  <link rel="alternate" hreflang="x-default" href="{{alt_en}}">
+  <meta name="robots" content="{{robots}}">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f4f5f6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d0e12" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="/assets/icon-512.png" type="image/png">
+  <link rel="apple-touch-icon" href="/assets/icon-512.png">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="SyTube">
+  <meta property="og:locale" content="{{og_locale}}">
+  <meta property="og:locale:alternate" content="{{og_locale_alt}}">
+  <meta property="og:url" content="{{canonical}}">
+  <meta property="og:title" content="{{og_title}}">
+  <meta property="og:description" content="{{description}}">
+  <meta property="og:image" content="https://sytube.app/assets/{{t.og_image}}">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="{{og_image_alt}}">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <link rel="preload" href="/assets/fonts/roboto-flex-display.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/main.js" defer></script>
+  {{jsonld}}
+</head>
+<body class="page-{{page}}">
+  <a class="skip" href="#main">{{t.skip}}</a>
+
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4.5v11m-4.75-4.75L12 15.5l4.75-4.75M5.5 19.5h13"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h13.5m-5.25-5.25L18.5 12l-5.25 5.25"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.25"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path class="fill" d="M12 3.3l2.55 5.47 6 .72-4.43 4.1 1.17 5.92L12 16.56l-5.29 2.95 1.17-5.92-4.43-4.1 6-.72z"/></symbol>
+    <symbol id="i-github" viewBox="0 0 16 16"><path class="fill" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></symbol>
+    <symbol id="i-whatsapp" viewBox="0 0 24 24"><path class="fill" d="M17.472 14.382c-.301-.15-1.78-.879-2.056-.98-.276-.1-.476-.15-.677.15-.2.301-.778.98-.953 1.18-.175.2-.351.226-.652.075-.301-.15-1.272-.469-2.423-1.496-.895-.799-1.5-1.786-1.676-2.087-.175-.301-.019-.464.132-.614.136-.135.301-.351.452-.527.15-.175.2-.301.301-.502.1-.2.05-.376-.025-.526-.075-.15-.677-1.631-.928-2.235-.245-.588-.493-.508-.677-.518-.175-.009-.376-.011-.577-.011s-.527.075-.803.376c-.276.301-1.054 1.03-1.054 2.512s1.079 2.914 1.229 3.115c.15.2 2.123 3.242 5.143 4.547.719.311 1.28.497 1.718.636.723.23 1.381.197 1.902.12.579-.086 1.78-.727 2.03-1.43.25-.703.25-1.305.175-1.43-.075-.125-.276-.2-.577-.351M12.04 2C6.495 2 2 6.496 2 12.043c0 1.979.574 3.824 1.571 5.385L2 22l4.721-1.536A10.016 10.016 0 0 0 12.04 22c5.545 0 10.04-4.496 10.04-10.043S17.585 2 12.04 2"/></symbol>
+    <symbol id="i-telegram" viewBox="0 0 24 24"><path class="fill" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 0 0-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.74-.55 2.92-1.27 4.86-2.11 5.83-2.52 2.77-1.15 3.35-1.35 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path class="fill" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></symbol>
+    <symbol id="i-reddit" viewBox="0 0 24 24"><path class="fill" d="M12 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 4.477 10 10-4.477 10-10 10zm5.748-11.43a1.442 1.442 0 0 0-1.44-1.44c-.45 0-.84.21-1.09.53-1.02-.69-2.4-1.14-3.95-1.19l.74-3.5 2.42.51a1.2 1.2 0 1 0 1.2-1.2 1.2 1.2 0 0 0-1.17.93l-2.73-.58a.24.24 0 0 0-.28.18l-.84 3.96c-1.58.05-3 .5-4.04 1.2a1.433 1.433 0 0 0-2.39 1.1c0 .48.24.91.6 1.18-.03.17-.04.35-.04.53 0 2.65 3.1 4.8 6.94 4.8s6.94-2.15 6.94-4.8c0-.18-.01-.36-.04-.53.36-.27.6-.7.6-1.18zM9.25 12a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5zm5.5 0a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5zm-5.75 4.31a.25.25 0 0 1 .35-.04c.82.6 1.83.88 2.65.88s1.83-.28 2.65-.88a.25.25 0 1 1 .3.4c-.95.7-2.09 1.03-2.95 1.03s-2-.33-2.95-1.03a.25.25 0 0 1-.05-.36z"/></symbol>
+  </svg>
+
+  <header class="site-header">
+    <div class="wrap bar">
+      <a class="brand" href="{{home_href}}"><img src="/assets/icon-512.png" width="30" height="30" alt="SyTube Logo"><span>SyTube</span><span class="version-badge">{{release_version}}</span></a>
+      <nav class="nav" id="site-nav" aria-label="{{t.nav_label}}">
+        <ul>
+          <li><a href="{{home_href}}#how-it-works">How It Works</a></li>
+          <li><a href="{{home_href}}#features">Features</a></li>
+          <li><a href="{{download_href}}"{{cur_download}}>{{t.nav_download}}</a></li>
+          <li><a href="{{faq_href}}"{{cur_faq}}>{{t.nav_faq}}</a></li>
+        </ul>
+      </nav>
+      <div class="header-actions">
+        <a class="lang" href="{{switch_href}}" hreflang="{{switch_lang}}" lang="{{switch_lang}}" title="{{switch_title}}">{{switch_label}}</a>
+        <button class="nav-toggle" id="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Toggle navigation menu">
+          <span class="bar-line"></span>
+          <span class="bar-line"></span>
+          <span class="bar-line"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+{{body}}
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap foot">
+      <div class="foot-brand">
+        <a class="brand" href="{{home_href}}"><img src="/assets/icon-512.png" width="30" height="30" alt="SyTube Logo"><span>SyTube</span></a>
+        <p>{{t.footer_tagline}}</p>
+      </div>
+      <nav aria-label="{{t.footer_nav_label}}">
+        <ul class="foot-links">
+          <li><a href="{{home_href}}#how-it-works">How It Works</a></li>
+          <li><a href="{{home_href}}#features">Features</a></li>
+          <li><a href="{{download_href}}">{{t.nav_download}}</a></li>
+          <li><a href="{{trust_href}}">{{t.nav_trust}}</a></li>
+          <li><a href="{{faq_href}}">{{t.nav_faq}}</a></li>
+          <li><a href="https://github.com/Syuhadak27/SyTube/blob/main/PRIVACY.md">{{t.footer_privacy}}</a></li>
+          <li><a href="{{switch_href}}" hreflang="{{switch_lang}}" lang="{{switch_lang}}">{{t.switch_name}}</a></li>
+        </ul>
+      </nav>
+    </div>
+    <div class="wrap fine">
+      <p>{{t.disclaimer}}</p>
+      <p>{{t.credits}}</p>
+    </div>
+  </footer>
+</body>
+</html>
