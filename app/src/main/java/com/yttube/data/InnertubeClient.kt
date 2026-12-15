@@ -48,14 +48,18 @@ class InnertubeClient(private val apiKey: String = BuildConfig.YT_API_KEY) {
     private suspend fun post(
         path: String,
         body: JSONObject,
-        userAgent: String
+        userAgent: String,
+        authToken: String? = null
     ): JSONObject = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
+        val builder = Request.Builder()
             .url("https://www.youtube.com/youtubei/v1/$path?key=$apiKey&prettyPrint=false")
             .post(body.toString().toRequestBody("application/json".toMediaType()))
             .header("User-Agent", userAgent)
             .header("Origin", "https://www.youtube.com")
-            .build()
+        if (!authToken.isNullOrBlank()) {
+            builder.header("Authorization", "Bearer $authToken")
+        }
+        val request = builder.build()
         http.newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
@@ -75,8 +79,24 @@ class InnertubeClient(private val apiKey: String = BuildConfig.YT_API_KEY) {
     }
 
     suspend fun home(): List<VideoItem> {
-        val body = JSONObject().put("context", context(webClient()))
-        return collectVideos(post("browse", body, WEB_UA))
+        // Tanpa login, browse FEwhat_to_watch di WEB bisa mengembalikan shell
+        // kosong (200 tanpa item). Coba browse dulu; bila kosong, susun feed
+        // dari pencarian topik yang selalu tersedia untuk logged-out.
+        val fromBrowse = runCatching {
+            val body = JSONObject()
+                .put("context", context(webClient()))
+                .put("browseId", "FEwhat_to_watch")
+            collectVideos(post("browse", body, WEB_UA))
+        }.getOrDefault(emptyList())
+        if (fromBrowse.isNotEmpty()) return fromBrowse
+
+        val merged = LinkedHashMap<String, VideoItem>()
+        for (q in listOf("trending Indonesia hari ini", "musik terbaru 2026", "berita terbaru hari ini")) {
+            runCatching { search(q) }.getOrDefault(emptyList())
+                .take(8)
+                .forEach { merged.putIfAbsent(it.id, it) }
+        }
+        return merged.values.toList()
     }
 
     suspend fun channel(channelId: String): List<VideoItem> {
@@ -94,8 +114,16 @@ class InnertubeClient(private val apiKey: String = BuildConfig.YT_API_KEY) {
             .getOrDefault(emptyList())
     }
 
+    /** Feed terpersonalisasi akun (FEhistory, FEsubscriptions, ...) via Bearer token. */
+    suspend fun browseFeed(browseId: String, authToken: String?): List<VideoItem> {
+        val body = JSONObject()
+            .put("context", context(webClient()))
+            .put("browseId", browseId)
+        return collectVideos(post("browse", body, WEB_UA, authToken))
+    }
+
     /** Ambil daftar format stream (URL langsung) untuk sebuah video. */
-    suspend fun player(videoId: String): VideoStreams {
+    suspend fun player(videoId: String, authToken: String? = null): VideoStreams {
         val body = JSONObject()
             .put("context", context(androidClient()))
             .put("videoId", videoId)
@@ -108,7 +136,7 @@ class InnertubeClient(private val apiKey: String = BuildConfig.YT_API_KEY) {
             )
             .put("racyCheckOk", true)
             .put("contentCheckOk", true)
-        val root = post("player", body, ANDROID_UA)
+        val root = post("player", body, ANDROID_UA, authToken)
 
         val playability = root.optJSONObject("playabilityStatus")
         val status = playability?.optString("status").orEmpty()

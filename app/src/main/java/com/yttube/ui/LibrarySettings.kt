@@ -55,7 +55,13 @@ import androidx.compose.ui.unit.dp
 import com.yttube.BuildConfig
 import com.yttube.data.ChannelRef
 import com.yttube.data.InnertubeClient
+import com.yttube.data.AccountStore
+import com.yttube.data.DeviceCode
 import com.yttube.data.LibraryStore
+import com.yttube.data.OAuthException
+import com.yttube.data.PlaylistRef
+import com.yttube.data.YoutubeDataClient
+import kotlinx.coroutines.delay
 import com.yttube.data.UpdateChecker
 import com.yttube.data.UpdateInfo
 import com.yttube.data.VideoItem
@@ -76,11 +82,17 @@ private fun SectionTitle(text: String, trailing: @Composable (() -> Unit)? = nul
 fun LibraryScreen(
     library: LibraryStore,
     innertube: InnertubeClient,
+    account: AccountStore,
+    syncState: AccountSyncState,
+    onOpenPlaylist: (PlaylistRef) -> Unit,
     onOpenChannel: (ChannelRef) -> Unit,
     onOpenVideo: (VideoItem) -> Unit,
     onPlayLocal: (VideoItem, String, Boolean) -> Unit
 ) {
     val lib = library.library
+    val allSubs = (syncState.subs.map { it.channel } + lib.subscriptions).distinctBy { it.id }
+    val likedAll = (syncState.liked + lib.liked).distinctBy { it.id }
+    val historyAll = (syncState.history + lib.history).distinctBy { it.id }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp)) {
         item {
             Text("Koleksi", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -88,7 +100,7 @@ fun LibraryScreen(
 
         item {
             SectionTitle("Langganan")
-            if (lib.subscriptions.isEmpty()) {
+            if (allSubs.isEmpty()) {
                 Text(
                     "Belum ada channel. Berlangganan dari layar video.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -99,7 +111,7 @@ fun LibraryScreen(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     contentPadding = PaddingValues(vertical = 4.dp)
                 ) {
-                    items(lib.subscriptions, key = { it.id }) { ch ->
+                    items(allSubs, key = { it.id }) { ch ->
                         Column(
                             Modifier.width(72.dp).clickable { onOpenChannel(ch) },
                             horizontalAlignment = Alignment.CenterHorizontally
@@ -129,14 +141,56 @@ fun LibraryScreen(
             }
         }
 
+        if (account.isLoggedIn) {
+            item {
+                SectionTitle("Playlist saya")
+                if (syncState.playlists.isEmpty()) {
+                    Text(
+                        "Belum ada playlist akun yang disinkronkan.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            items(syncState.playlists, key = { it.id }) { pl ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { onOpenPlaylist(pl) }.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            androidx.compose.material.icons.Icons.Filled.PlaylistPlay,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(pl.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+                        Text("${pl.itemCount} video", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+
         item {
             SectionTitle("Disukai")
-            if (lib.liked.isEmpty()) {
+            if (likedAll.isEmpty()) {
                 Text("Video yang ditandai suka akan muncul di sini.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        items(lib.liked, key = { it.id }) { item ->
+        items(likedAll, key = { it.id }) { item ->
             VideoRow(item, onClick = { onOpenVideo(item) })
+        }
+
+        if (syncState.watchLater.isNotEmpty()) {
+            item { SectionTitle("Tonton nanti (akun)") }
+            items(syncState.watchLater, key = { it.id }) { item ->
+                VideoRow(item, onClick = { onOpenVideo(item) })
+            }
         }
 
         item {
@@ -151,7 +205,7 @@ fun LibraryScreen(
                 Text("Belum ada riwayat.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        items(lib.history, key = { it.id }) { item ->
+        items(historyAll, key = { it.id }) { item ->
             VideoRow(item, onClick = { onOpenVideo(item) })
         }
 
@@ -250,9 +304,68 @@ fun ChannelScreen(
 }
 
 @Composable
-fun SettingsScreen(library: LibraryStore) {
+fun SettingsScreen(
+    library: LibraryStore,
+    account: AccountStore,
+    ytData: YoutubeDataClient,
+    syncState: AccountSyncState,
+    innertube: InnertubeClient
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+
+    var loginCode by remember { mutableStateOf<DeviceCode?>(null) }
+    var loginBusy by remember { mutableStateOf(false) }
+    var loginMsg by remember { mutableStateOf<String?>(null) }
+
+    fun startLogin() {
+        loginBusy = true
+        loginMsg = null
+        scope.launch {
+            try {
+                loginCode = ytData.requestDeviceCode()
+            } catch (e: Exception) {
+                loginMsg = "Gagal meminta kode: ${e.message}"
+            }
+            loginBusy = false
+        }
+    }
+
+    LaunchedEffect(loginCode?.deviceCode) {
+        val code = loginCode ?: return@LaunchedEffect
+        var interval = code.interval.coerceAtLeast(3)
+        val deadline = System.currentTimeMillis() + code.expiresIn * 1000L
+        while (System.currentTimeMillis() < deadline && loginCode != null) {
+            try {
+                val tokens = ytData.pollTokenOnce(code.deviceCode)
+                ytData.finishLogin(tokens)
+                loginCode = null
+                loginMsg = "Login berhasil sebagai ${account.channelTitle.orEmpty()}."
+                syncState.refresh(scope, ytData, innertube, account)
+                break
+            } catch (e: OAuthException) {
+                when (e.oauthError) {
+                    "authorization_pending" ->
+                        loginMsg = "Menunggu persetujuan di halaman Google…"
+                    "slow_down" -> interval += 5
+                    else -> {
+                        loginMsg = "Login gagal: ${e.oauthError}"
+                        loginCode = null
+                        break
+                    }
+                }
+            } catch (e: Exception) {
+                loginMsg = "Login gagal: ${e.message}"
+                loginCode = null
+                break
+            }
+            delay((interval * 1000).toLong())
+        }
+        if (loginCode != null) {
+            loginMsg = "Kode kedaluwarsa — minta kode baru."
+            loginCode = null
+        }
+    }
 
     var checking by remember { mutableStateOf(false) }
     var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
@@ -268,28 +381,105 @@ fun SettingsScreen(library: LibraryStore) {
         Text("Saya", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
 
         Spacer(Modifier.height(14.dp))
-        Row(
-            Modifier.fillMaxWidth()
-                .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                Modifier.size(52.dp).clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center
+        if (!account.isLoggedIn) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(16.dp)
             ) {
-                Icon(Icons.Filled.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(52.dp).clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Filled.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Mode lokal berdikari", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Login untuk menyinkronkan langganan, riwayat, yang disukai, dan playlist ke akun Google kamu.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = { startLogin() },
+                    enabled = !loginBusy && loginCode == null,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (loginBusy) "Meminta kode…" else "Login dengan kode TV")
+                }
+                loginCode?.let { code ->
+                    Spacer(Modifier.height(14.dp))
+                    Text("Kode kamu:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(code.userCode, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Text(code.verificationUrl, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(onClick = {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(code.verificationUrl)))
+                        }) { Text("Buka halaman aktivasi") }
+                        OutlinedButton(onClick = { loginCode = null; loginMsg = "Login dibatalkan." }) { Text("Batal") }
+                    }
+                }
+                loginMsg?.let {
+                    Spacer(Modifier.height(8.dp))
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Mode lokal berdikari", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Belum login akun Google. Suka, riwayat, langganan, dan unduhan tersimpan hanya di HP ini. Login & sync akun direncanakan di versi berikutnya.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        } else {
+            Column(
+                Modifier.fillMaxWidth()
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(16.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(52.dp).clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            (account.channelTitle?.take(1)?.uppercase() ?: "?"),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(account.channelTitle ?: "Akun Google", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(account.channelId.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                syncState.status?.let {
+                    Spacer(Modifier.height(8.dp))
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = { syncState.refresh(scope, ytData, innertube, account) },
+                        enabled = !syncState.syncing
+                    ) { Text(if (syncState.syncing) "Menyinkronkan…" else "Sinkronkan sekarang") }
+                    OutlinedButton(onClick = {
+                        scope.launch {
+                            ytData.revoke()
+                            account.clear()
+                            syncState.clear()
+                            loginMsg = "Kamu sudah keluar."
+                        }
+                    }) { Text("Keluar") }
+                }
+                loginMsg?.let {
+                    Spacer(Modifier.height(8.dp))
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
 
@@ -397,5 +587,53 @@ fun SettingsScreen(library: LibraryStore) {
             Text("Lisensi MIT. Lihat NOTICE.md di repo.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(28.dp))
+    }
+}
+
+
+@Composable
+fun PlaylistScreen(
+    playlist: PlaylistRef,
+    ytData: YoutubeDataClient,
+    onBack: () -> Unit,
+    onOpen: (VideoItem) -> Unit
+) {
+    var items by remember(playlist.id) { mutableStateOf<List<VideoItem>>(emptyList()) }
+    var loading by remember(playlist.id) { mutableStateOf(true) }
+    var error by remember(playlist.id) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(playlist.id) {
+        try {
+            items = ytData.playlistItems(playlist.id)
+        } catch (e: Exception) {
+            error = e.message ?: "Gagal memuat playlist"
+        }
+        loading = false
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.Filled.ArrowBack, contentDescription = "Kembali")
+            }
+            Column {
+                Text(playlist.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${items.size} video", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        when {
+            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+            error != null -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text(error ?: "")
+            }
+            else -> LazyColumn(Modifier.fillMaxSize()) {
+                items(items, key = { it.id }) { item -> VideoRow(item, onClick = { onOpen(item) }) }
+            }
+        }
     }
 }

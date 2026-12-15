@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,7 +49,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.yttube.data.ChannelRef
 import com.yttube.data.InnertubeClient
+import com.yttube.data.AccountStore
 import com.yttube.data.LibraryStore
+import com.yttube.data.PlaylistRef
+import com.yttube.data.YoutubeDataClient
 import com.yttube.data.VideoItem
 import com.yttube.player.PlaybackEngine
 import kotlinx.coroutines.delay
@@ -83,6 +87,7 @@ sealed interface Screen {
     data class Search(val query: String) : Screen
     data class Player(val item: VideoItem, val audioOnly: Boolean) : Screen
     data class Channel(val channel: ChannelRef) : Screen
+    data class Playlist(val playlist: PlaylistRef) : Screen
 }
 
 @Composable
@@ -93,6 +98,17 @@ fun YTubeApp(
     val context = LocalContext.current
     val innertube = remember { InnertubeClient() }
     val library = remember { LibraryStore(context.applicationContext) }
+    val accountStore = remember { AccountStore(context.applicationContext) }
+    val ytData = remember(accountStore) { YoutubeDataClient(accountStore) }
+    val syncState = remember { AccountSyncState() }
+    val appScope = rememberCoroutineScope()
+
+    // Login dari sesi sebelumnya: sinkronkan akun begitu aplikasi dibuka.
+    LaunchedEffect(Unit) {
+        if (accountStore.isLoggedIn) {
+            syncState.refresh(appScope, ytData, innertube, accountStore)
+        }
+    }
 
     var tab by remember { mutableIntStateOf(0) }
     var screen by remember { mutableStateOf<Screen>(Screen.Main) }
@@ -114,7 +130,7 @@ fun YTubeApp(
 
     BackHandler {
         when (screen) {
-            is Screen.Player, is Screen.Search, is Screen.Channel -> screen = Screen.Main
+            is Screen.Player, is Screen.Search, is Screen.Channel, is Screen.Playlist -> screen = Screen.Main
             else -> if (tab != 0) tab = 0 else (context as? Activity)?.finish()
         }
     }
@@ -154,6 +170,9 @@ fun YTubeApp(
                     audioOnlyInitial = s.audioOnly,
                     innertube = innertube,
                     library = library,
+                    account = accountStore,
+                    ytData = ytData,
+                    syncState = syncState,
                     onClose = { screen = Screen.Main },
                     onOpenNext = { item -> openVideo(item, PlaybackEngine.audioOnly) }
                 )
@@ -168,6 +187,13 @@ fun YTubeApp(
                 is Screen.Channel -> ChannelScreen(
                     channel = s.channel,
                     innertube = innertube,
+                    onBack = { screen = Screen.Main },
+                    onOpen = { item -> openVideo(item, false) }
+                )
+
+                is Screen.Playlist -> PlaylistScreen(
+                    playlist = s.playlist,
+                    ytData = ytData,
                     onBack = { screen = Screen.Main },
                     onOpen = { item -> openVideo(item, false) }
                 )
@@ -187,6 +213,9 @@ fun YTubeApp(
                             2 -> LibraryScreen(
                                 library = library,
                                 innertube = innertube,
+                                account = accountStore,
+                                syncState = syncState,
+                                onOpenPlaylist = { screen = Screen.Playlist(it) },
                                 onOpenChannel = { screen = Screen.Channel(it) },
                                 onOpenVideo = { item -> openVideo(item, false) },
                                 onPlayLocal = { item, uriString, audio ->
@@ -197,7 +226,13 @@ fun YTubeApp(
                                     nowPlayingLocal = true
                                 }
                             )
-                            else -> SettingsScreen(library = library)
+                            else -> SettingsScreen(
+                                library = library,
+                                account = accountStore,
+                                ytData = ytData,
+                                syncState = syncState,
+                                innertube = innertube
+                            )
                         }
                     }
                     nowPlaying?.let { item ->

@@ -24,8 +24,8 @@ android {
         applicationId = "com.yttube"
         minSdk = 26
         targetSdk = 35
-        versionCode = 100
-        versionName = "0.1.0"
+        versionCode = 200
+        versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Kunci Innertube publik (AIza...) tidak di-commit ke repo publik.
         // Diisi CI dari GitHub Secrets: -PytApiKey=... atau env YT_API_KEY.
@@ -33,6 +33,14 @@ android {
             ?: System.getenv("YT_API_KEY")
             ?: ""
         buildConfigField("String", "YT_API_KEY", "\"$apiKey\"")
+        // Kredensial OAuth TV (device-code) — juga hanya dari Secrets/env,
+        // tidak pernah di-commit ke repo publik.
+        val oauthId = (project.findProperty("ytOauthClientId") as String?)
+            ?: System.getenv("YT_OAUTH_CLIENT_ID") ?: ""
+        val oauthSecret = (project.findProperty("ytOauthClientSecret") as String?)
+            ?: System.getenv("YT_OAUTH_CLIENT_SECRET") ?: ""
+        buildConfigField("String", "YT_OAUTH_CLIENT_ID", "\"$oauthId\"")
+        buildConfigField("String", "YT_OAUTH_CLIENT_SECRET", "\"$oauthSecret\"")
     }
 
     signingConfigs {

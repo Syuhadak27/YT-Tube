@@ -79,7 +79,11 @@ chmod +x gradlew 2>/dev/null || true
 GRADLE_ARGS=(":app:assemble${BUILD_TYPE}" "--no-daemon")
 if [ -n "${YT_API_KEY:-}" ]; then
     GRADLE_ARGS+=("-PytApiKey=$YT_API_KEY")
-else
+fi
+if [ -n "${YT_OAUTH_CLIENT_ID:-}" ] && [ -n "${YT_OAUTH_CLIENT_SECRET:-}" ]; then
+    GRADLE_ARGS+=("-PytOauthClientId=$YT_OAUTH_CLIENT_ID" "-PytOauthClientSecret=$YT_OAUTH_CLIENT_SECRET")
+fi
+if [ -z "${YT_API_KEY:-}" ]; then
     echo "PERINGATAN: env YT_API_KEY kosong — APK tanpa kunci Innertube." >&2
 fi
 

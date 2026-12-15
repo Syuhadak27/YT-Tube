@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
@@ -73,7 +74,10 @@ import androidx.media3.ui.PlayerView
 import com.yttube.data.ChannelRef
 import com.yttube.data.Downloader
 import com.yttube.data.InnertubeClient
+import com.yttube.data.AccountStore
 import com.yttube.data.LibraryStore
+import com.yttube.data.PlaylistRef
+import com.yttube.data.YoutubeDataClient
 import com.yttube.data.VideoItem
 import com.yttube.data.VideoStreams
 import com.yttube.player.PlaybackEngine
@@ -88,6 +92,9 @@ fun VideoScreen(
     audioOnlyInitial: Boolean,
     innertube: InnertubeClient,
     library: LibraryStore,
+    account: AccountStore,
+    ytData: YoutubeDataClient,
+    syncState: AccountSyncState,
     onClose: () -> Unit,
     onOpenNext: (VideoItem) -> Unit
 ) {
@@ -102,6 +109,15 @@ fun VideoScreen(
     var audioOnly by remember(item.id) { mutableStateOf(audioOnlyInitial) }
     var selectedItag by remember(item.id) { mutableStateOf<Int?>(null) }
     var disliked by remember(item.id) { mutableStateOf(false) }
+    var remoteRating by remember(item.id) { mutableStateOf("none") }
+    var showSavePlaylist by remember { mutableStateOf(false) }
+    var saveMsg by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(item.id) {
+        if (account.isLoggedIn) {
+            remoteRating = runCatching { ytData.videoRating(item.id) }.getOrDefault("none")
+        }
+    }
     var expandedDesc by remember(item.id) { mutableStateOf(false) }
 
     var posMs by remember { mutableLongStateOf(0L) }
@@ -131,7 +147,11 @@ fun VideoScreen(
     LaunchedEffect(item.id) {
         loading = true; error = null
         try {
-            val s = innertube.player(item.id)
+            val authToken = if (account.isLoggedIn) {
+                if (account.accessTokenFresh()) account.accessToken
+                else runCatching { ytData.refreshTokens(); account.accessToken }.getOrNull()
+            } else null
+            val s = innertube.player(item.id, authToken)
             streams = s
             library.recordHistory(
                 VideoItem(
@@ -332,41 +352,89 @@ fun VideoScreen(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             val s = streams
-            val liked = s != null && library.isLiked(s.videoId)
+            val loggedIn = account.isLoggedIn
+            val likedNow = if (loggedIn) remoteRating == "like"
+                else (s != null && library.isLiked(s.videoId))
+            val dislikedNow = if (loggedIn) remoteRating == "dislike" else disliked
             TextButton(onClick = {
                 if (s != null) {
-                    library.toggleLike(
-                        VideoItem(s.videoId, s.title, s.author, item.thumbUrl, item.durationText, item.viewsText)
-                    )
-                    disliked = false
+                    if (loggedIn) {
+                        val target = if (remoteRating == "like") "none" else "like"
+                        scope.launch {
+                            runCatching { ytData.rate(s.videoId, target) }
+                            remoteRating = target
+                            val localItem = VideoItem(s.videoId, s.title, s.author, item.thumbUrl, item.durationText, item.viewsText)
+                            if (target == "like" && !library.isLiked(s.videoId)) library.toggleLike(localItem)
+                            if (target == "none" && library.isLiked(s.videoId)) library.toggleLike(localItem)
+                            runCatching { syncState.liked = ytData.playlistItems("LL") }
+                        }
+                    } else {
+                        library.toggleLike(VideoItem(s.videoId, s.title, s.author, item.thumbUrl, item.durationText, item.viewsText))
+                        disliked = false
+                    }
                 }
             }) {
                 Icon(
                     Icons.Filled.ThumbUp, contentDescription = null,
-                    tint = if (liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                    tint = if (likedNow) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(Modifier.width(4.dp)); Text("Suka")
             }
-            TextButton(onClick = { disliked = !disliked }) {
+            TextButton(onClick = {
+                if (loggedIn && s != null) {
+                    val target = if (remoteRating == "dislike") "none" else "dislike"
+                    scope.launch {
+                        runCatching { ytData.rate(s.videoId, target) }
+                        remoteRating = target
+                        if (target == "dislike" && library.isLiked(s.videoId)) {
+                            library.toggleLike(VideoItem(s.videoId, s.title, s.author, item.thumbUrl, item.durationText, item.viewsText))
+                        }
+                        runCatching { syncState.liked = ytData.playlistItems("LL") }
+                    }
+                } else {
+                    disliked = !disliked
+                }
+            }) {
                 Icon(
                     Icons.Filled.ThumbDown, contentDescription = null,
-                    tint = if (disliked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                    tint = if (dislikedNow) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(Modifier.width(4.dp)); Text("Tidak suka")
             }
             TextButton(
                 onClick = {
                     if (s != null && s.channelId.isNotBlank()) {
-                        library.toggleSubscription(ChannelRef(s.channelId, s.author))
+                        if (loggedIn) {
+                            scope.launch {
+                                val existing = syncState.subs.firstOrNull { it.channel.id == s.channelId }
+                                if (existing != null) {
+                                    runCatching { ytData.unsubscribe(existing.id) }
+                                } else {
+                                    runCatching { ytData.subscribe(s.channelId) }
+                                }
+                                runCatching { syncState.subs = ytData.subscriptions() }
+                            }
+                        } else {
+                            library.toggleSubscription(ChannelRef(s.channelId, s.author))
+                        }
                     }
                 },
                 enabled = s != null && s.channelId.isNotBlank()
             ) {
                 Icon(Icons.Filled.Subscriptions, contentDescription = null)
                 Spacer(Modifier.width(4.dp))
-                Text(
-                    if (s != null && library.isSubscribed(s.channelId)) "Terdaftar" else "Berlangganan"
-                )
+                val subscribed = s != null && if (loggedIn) {
+                    syncState.subs.any { it.channel.id == s.channelId }
+                } else {
+                    library.isSubscribed(s.channelId)
+                }
+                Text(if (subscribed) "Terdaftar" else "Berlangganan")
+            }
+            if (loggedIn) {
+                TextButton(onClick = { showSavePlaylist = true }, enabled = s != null) {
+                    Icon(Icons.Filled.PlaylistAdd, contentDescription = null)
+                    Spacer(Modifier.width(4.dp)); Text("Simpan")
+                }
             }
             TextButton(onClick = { showDownload = true }, enabled = s != null) {
                 Icon(Icons.Filled.Download, contentDescription = null)
@@ -395,6 +463,15 @@ fun VideoScreen(
                 Spacer(Modifier.width(4.dp))
                 Text(if (audioOnly) "Mode video" else "Musik saja")
             }
+        }
+
+        saveMsg?.let { msg ->
+            Text(
+                msg,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+            )
         }
 
         // Judul, deskripsi, dan antrean berikutnya.
@@ -436,6 +513,46 @@ fun VideoScreen(
                 VideoRow(next, onClick = { onOpenNext(next) })
             }
         }
+    }
+
+    if (showSavePlaylist) {
+        AlertDialog(
+            onDismissRequest = { showSavePlaylist = false },
+            title = { Text("Simpan ke playlist") },
+            text = {
+                Column {
+                    val targets = listOf(PlaylistRef("WL", "Tonton nanti")) + syncState.playlists
+                    targets.forEach { pl ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clickable {
+                                    showSavePlaylist = false
+                                    scope.launch {
+                                        saveMsg = runCatching {
+                                            ytData.addToPlaylist(pl.id, item.id)
+                                            "Tersimpan ke ${pl.title}"
+                                        }.getOrElse { "Gagal menyimpan: ${it.message}" }
+                                    }
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(pl.title, modifier = Modifier.weight(1f))
+                            if (pl.itemCount > 0) {
+                                Text("${pl.itemCount}", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                    if (targets.size == 1) {
+                        Text(
+                            "Belum ada playlist lain. Sinkronkan dulu di tab Saya.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSavePlaylist = false }) { Text("Tutup") } }
+        )
     }
 
     if (showQuality) {

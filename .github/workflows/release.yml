@@ -70,7 +70,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew :app:assembleRelease --no-daemon -PytApiKey="${{ secrets.YT_API_KEY_1 }}"
+          ./gradlew :app:assembleRelease --no-daemon -PytApiKey="${{ secrets.YT_API_KEY_1 }}" -PytOauthClientId="${{ secrets.YT_OAUTH_CLIENT_ID }}" -PytOauthClientSecret="${{ secrets.YT_OAUTH_CLIENT_SECRET }}"
 
       - name: Package APKs and update manifest
         shell: bash

@@ -1,5 +1,18 @@
 # Changelog YT Tube
 
+## 0.2.0 — 2026-12-15
+
+### Added
+
+- **Login dengan kode TV** — masuk akun Google lewat device-code seperti YouTube di TV/Android TV, dari tab Saya.
+- **Sinkron akun** — subscriptions, yang disukai, Tonton nanti, playlist saya, dan riwayat ditarik dari akun setelah login.
+- **Aksi akun** — suka/tidak suka, berlangganan channel, dan simpan ke playlist langsung dari layar video saat sudah login.
+
+### Fixed
+
+- **Perbaikan Beranda** — feed beranda yang sebelumnya gagal HTTP 400 kini termuat (browseId yang benar + cadangan pencarian topik untuk pengguna tanpa login).
+- **Perbaikan unduhan** — import MediaStore dan konstanta muxer diperbaiki.
+
 ## 0.1.0 — 2026-12-15
 
 ### Added
