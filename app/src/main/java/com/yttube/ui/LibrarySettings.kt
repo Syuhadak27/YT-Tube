@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -162,7 +163,7 @@ fun LibraryScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            androidx.compose.material.icons.Icons.Filled.PlaylistPlay,
+                            Icons.Filled.List,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary
                         )
