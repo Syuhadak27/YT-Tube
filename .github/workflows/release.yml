@@ -1,9 +1,8 @@
 name: Build & Release
 
+# Rilis stabil lewat tag vX.Y.Z. workflow_dispatch untuk build manual;
+# versi dibaca dari app/build.gradle.kts.
 on:
-  # Stable dirilis lewat tag vX.Y.Z saja (push branch TIDAK memicu build dan
-  # TIDAK menaikkan versi otomatis). workflow_dispatch dipakai untuk build
-  # dev dari branch `dev` (kanal prerelease `dev-latest`, app com.yttube.dev).
   push:
     tags:
       - 'v*'
@@ -13,71 +12,48 @@ permissions:
   contents: write
 
 concurrency:
-  # Stable and dev build in parallel; each branch has its own release channel.
   group: yttube-release-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   build:
-    if: ${{ github.event_name != 'push' || github.actor != 'github-actions[bot]' || startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Set up JDK 21
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.x'
+          java-version: '17'
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           validate-wrappers: false
 
-      - name: Install NDK and profgen
-        run: |
-          set -euo pipefail
-          NDK_VERSION="21.0.6113669"
-          CMDLINE_TOOLS_VERSION="23.0"
-          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" "cmdline-tools;$CMDLINE_TOOLS_VERSION" > /dev/null
-          profgen="$ANDROID_HOME/cmdline-tools/$CMDLINE_TOOLS_VERSION/bin/profgen"
-          test -x "$profgen"
-          echo "PROFGEN=$profgen" >> "$GITHUB_ENV"
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
-      - name: Determine and bump version
+      - name: Determine version
         id: version
         shell: bash
-        run: python3 tools/ci_version.py
-
-      - name: Commit version bump and tag
-        if: steps.version.outputs.bump == 'true'
-        shell: bash
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-          TAG: ${{ steps.version.outputs.tag }}
         run: |
           set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add sytube.properties CHANGELOG.md CHANGELOG.es.md || true
-          git commit -m "Release ${TAG} [skip ci]" || echo "No changes to commit"
-          git tag -a "${TAG}" -m "Release ${TAG}" || true
-          git push origin "HEAD:${GITHUB_REF_NAME}" --follow-tags
+          chmod +x gradlew
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+            TAG="$GITHUB_REF_NAME"
+            VERSION="${TAG#v}"
+          else
+            VERSION="$(grep -o 'versionName = "[^"]*"' app/build.gradle.kts | head -1 | cut -d'"' -f2)"
+            TAG="v$VERSION"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION tag=$TAG"
 
+      # Signing key hanya ada di GitHub Secrets, tidak di repo publik.
       - name: Restore signing key (GitHub Secrets)
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -90,72 +66,29 @@ jobs:
           printf 'storeFile=../yttube-release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
             "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
 
-      - name: Inject Innertube API keys (GitHub Secrets)
-        env:
-          YT_API_KEY_1: ${{ secrets.YT_API_KEY_1 }}
-          YT_API_KEY_2: ${{ secrets.YT_API_KEY_2 }}
-          YT_API_KEY_3: ${{ secrets.YT_API_KEY_3 }}
-        run: |
-          set -euo pipefail
-          test -n "$YT_API_KEY_1" && test -n "$YT_API_KEY_2" && test -n "$YT_API_KEY_3"
-          grep -rl '__YT_API_KEY_1__' MediaServiceCore --include='*.kt' | xargs -r sed -i "s/__YT_API_KEY_1__/$YT_API_KEY_1/g"
-          grep -rl '__YT_API_KEY_2__' MediaServiceCore --include='*.kt' | xargs -r sed -i "s/__YT_API_KEY_2__/$YT_API_KEY_2/g"
-          grep -rl '__YT_API_KEY_3__' MediaServiceCore --include='*.kt' | xargs -r sed -i "s/__YT_API_KEY_3__/$YT_API_KEY_3/g"
-
       - name: Build release APKs
         shell: bash
-        env:
-          IS_DEV: ${{ steps.version.outputs.is_dev }}
-          DEV_VERSION_CODE: ${{ steps.version.outputs.dev_version_code }}
-          DEV_VERSION_NAME: ${{ steps.version.outputs.dev_version_name }}
         run: |
           set -euo pipefail
-          EXTRA=""
-          if [ "$IS_DEV" = "true" ]; then
-            EXTRA="-PdevBuild -PdevVersionCode=$DEV_VERSION_CODE -PdevVersionName=$DEV_VERSION_NAME"
-          fi
-          set +e
-          ./gradlew --no-daemon --stacktrace :smarttubetv:assembleStmobileRelease \
-            -PprofgenPath="$PROFGEN" $EXTRA 2>&1 | tee gradle-build.log
-          STATUS=${PIPESTATUS[0]}
-          set -e
-          if [ "$STATUS" -ne 0 ]; then
-            {
-              echo '## Gradle build failed'
-              echo '```'
-              tail -n 250 gradle-build.log
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-            exit "$STATUS"
-          fi
-          mkdir -p dist
-          cp smarttubetv/build/outputs/renamed_apks/stmobileRelease/YTTube_*.apk dist/
-          ls -l dist
+          ./gradlew :app:assembleRelease --no-daemon -PytApiKey="${{ secrets.YT_API_KEY_1 }}"
 
-      - name: Generate update manifest
+      - name: Package APKs and update manifest
         shell: bash
         env:
           TAG: ${{ steps.version.outputs.tag }}
-          IS_DEV: ${{ steps.version.outputs.is_dev }}
-          DEV_VERSION_CODE: ${{ steps.version.outputs.dev_version_code }}
-          DEV_VERSION_NAME: ${{ steps.version.outputs.dev_version_name }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
-          if [ "$IS_DEV" = "true" ]; then
-            python3 tools/dev_manifest.py --dist dist --out dist/yttube.json
-          else
-            python3 tools/update_manifest.py --tag "$TAG" --dist dist --out dist/yttube.json
-          fi
-          cat dist/yttube.json
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: YT Tube-${{ steps.version.outputs.tag }}
-          path: dist/*
+          mkdir -p dist
+          for apk in app/build/outputs/apk/release/*.apk; do
+            base="$(basename "$apk")"
+            abi="$(echo "$base" | sed -E 's/^app-(.*)-release\.apk$/\1/')"
+            cp "$apk" "dist/YTTube_${VERSION}_${abi}.apk"
+          done
+          python3 tools/make_manifest.py --tag "$TAG" --version "$VERSION" --dist dist --out dist/yttube.json
+          ls -lh dist
 
       - name: Create GitHub Release
-        if: steps.version.outputs.is_dev != 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
@@ -169,44 +102,3 @@ jobs:
           make_latest: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      # Rolling dev channel: a prerelease that is never "latest", so stable installs never see it.
-      # The dev app points its updater here (BuildConfig.DEV_BUILD) and every run replaces the
-      # assets and bumps the manifest's versionCode.
-      - name: Create dev prerelease
-        if: steps.version.outputs.is_dev == 'true'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: dev-latest
-          name: YT Tube Dev (latest dev build)
-          body: |
-            Automated build from the `dev` branch.
-
-            Install this once, then the dev app updates itself from this release.
-          files: |
-            dist/*.apk
-            dist/yttube.json
-          generate_release_notes: false
-          draft: false
-          prerelease: true
-          make_latest: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      # Temporary diagnostics for the first-run environment: the Actions log viewer needs a
-      # signed-in session, so publish the failing Gradle tail to a throwaway branch instead.
-      - name: Publish build failure log
-        if: failure()
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ ! -f gradle-build.log ]; then
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -B ci-logs
-          cp gradle-build.log ci-gradle-build.log
-          git add ci-gradle-build.log
-          git commit -m "ci: gradle failure log for ${GITHUB_SHA} [skip ci]" || true
-          git push -f origin ci-logs

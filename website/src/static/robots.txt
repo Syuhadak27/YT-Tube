@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /
-
-Sitemap: https://sytube.app/sitemap.xml
