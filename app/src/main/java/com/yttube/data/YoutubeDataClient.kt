@@ -120,7 +120,7 @@ class YoutubeDataClient(
                     .post(body)
                     .build()
                 http.newCall(request).execute().close()
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 // Revoke best-effort; sesi lokal tetap dibersihkan pemanggil.
             }
         }
@@ -258,12 +258,12 @@ class YoutubeDataClient(
             pageToken = root.optString("nextPageToken").takeIf { it.isNotBlank() }
             pages++
         } while (pageToken != null && pages < 5)
-        return out.filter { it.id.isNotBlank() }
+        return out.filter { it.id.isNotBlank() }.distinctBy { it.id }
     }
 
     /** Rating akun ini untuk satu video: "like" | "dislike" | "none". */
     suspend fun videoRating(videoId: String): String {
-        val root = apiGet("videos?part=contentDetails&id=$videoId")
+        val root = apiGet("videos/getRating?id=$videoId")
         val item = root.optJSONArray("items")?.optJSONObject(0) ?: return "none"
         return item.optJSONObject("contentDetails")?.optString("rating")?.takeIf { it.isNotBlank() }
             ?: item.optString("rating").takeIf { it.isNotBlank() }

@@ -1,6 +1,7 @@
 package com.yttube.data
 
 import com.yttube.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -15,10 +16,11 @@ import java.util.concurrent.TimeUnit
 /**
  * Client Innertube versi YT Tube (ditulis sendiri, tanpa library extractor).
  *
- * Strategi endpoint (diverifikasi empiris):
  * - search/browse/next memakai konteks klien WEB (respons kaya renderer).
- * - player memakai konteks klien ANDROID (format adaptif berisi URL langsung,
- *   tanpa perlu decipher signature dari JavaScript player).
+ * - player mencoba beberapa klien berurutan (ANDROID_VR -> ANDROID -> TV ->
+ *   TV embedded -> iOS/HLS). Klien ANDROID polos kini sering dibalas 403 oleh
+ *   googlevideo karena tanpa PO token, jadi satu klien saja tidak cukup:
+ *   tiap klien yang hasilnya ditolak server otomatis dilewati.
  */
 class InnertubeClient(private val apiKey: String = BuildConfig.YT_API_KEY) {
 
@@ -26,6 +28,69 @@ class InnertubeClient(private val apiKey: String = BuildConfig.YT_API_KEY) {
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
+
+    @Volatile
+    private var visitorData: String? = null
+
+    /** Profil satu klien Innertube untuk endpoint /player. */
+    private class PlayerClient(
+        val id: String,
+        val nameId: Int,
+        val version: String,
+        val userAgent: String,
+        val supportsAuth: Boolean,
+        val needsAuth: Boolean,
+        val json: JSONObject,
+        val embedded: Boolean = false
+    )
+
+    private fun baseClient(name: String, version: String) = JSONObject()
+        .put("clientName", name)
+        .put("clientVersion", version)
+        .put("hl", "en")
+        .put("gl", "US")
+        .put("utcOffsetMinutes", 0)
+
+    private val playerClients: List<PlayerClient> = listOf(
+        PlayerClient(
+            id = "android_vr", nameId = 28, version = "1.60.19", userAgent = UA_ANDROID_VR,
+            supportsAuth = false, needsAuth = false,
+            json = baseClient("ANDROID_VR", "1.60.19")
+                .put("deviceMake", "Oculus")
+                .put("deviceModel", "Quest 3")
+                .put("osName", "Android")
+                .put("osVersion", "12L")
+                .put("androidSdkVersion", 32)
+        ),
+        PlayerClient(
+            id = "android", nameId = 3, version = "20.10.38", userAgent = UA_ANDROID,
+            supportsAuth = true, needsAuth = false,
+            json = baseClient("ANDROID", "20.10.38")
+                .put("osName", "Android")
+                .put("osVersion", "11")
+                .put("androidSdkVersion", 30)
+        ),
+        PlayerClient(
+            id = "tv", nameId = 7, version = "7.20250120.19.00", userAgent = UA_TV,
+            supportsAuth = true, needsAuth = true,
+            json = baseClient("TVHTML5", "7.20250120.19.00")
+        ),
+        PlayerClient(
+            id = "tv_embedded", nameId = 85, version = "2.0", userAgent = UA_TV,
+            supportsAuth = false, needsAuth = false,
+            json = baseClient("TVHTML5_SIMPLY_EMBEDDED_PLAYER", "2.0"),
+            embedded = true
+        ),
+        PlayerClient(
+            id = "ios", nameId = 5, version = "20.10.4", userAgent = UA_IOS,
+            supportsAuth = false, needsAuth = false,
+            json = baseClient("IOS", "20.10.4")
+                .put("deviceMake", "Apple")
+                .put("deviceModel", "iPhone16,2")
+                .put("osName", "iPhone")
+                .put("osVersion", "18.3.2.22D82")
+        )
+    )
 
     private fun webClient() = JSONObject()
         .put("clientName", "WEB")
@@ -35,37 +100,41 @@ class InnertubeClient(private val apiKey: String = BuildConfig.YT_API_KEY) {
         .put("gl", "US")
         .put("utcOffsetMinutes", 0)
 
-    private fun androidClient() = JSONObject()
-        .put("clientName", "ANDROID")
-        .put("clientVersion", "20.02.37")
-        .put("deviceMake", "Google")
-        .put("deviceModel", "Pixel 8")
-        .put("androidSdkVersion", 35)
-        .put("hl", "en")
-        .put("gl", "US")
-        .put("utcOffsetMinutes", 0)
-
     private suspend fun post(
         path: String,
         body: JSONObject,
         userAgent: String,
-        authToken: String? = null
+        authToken: String? = null,
+        client: PlayerClient? = null
     ): JSONObject = withContext(Dispatchers.IO) {
+        val keyPart = if (apiKey.isNotBlank()) "key=$apiKey&" else ""
         val builder = Request.Builder()
-            .url("https://www.youtube.com/youtubei/v1/$path?key=$apiKey&prettyPrint=false")
+            .url("https://www.youtube.com/youtubei/v1/$path?${keyPart}prettyPrint=false")
             .post(body.toString().toRequestBody("application/json".toMediaType()))
             .header("User-Agent", userAgent)
-            .header("Origin", "https://www.youtube.com")
+        if (client == null) {
+            builder.header("Origin", "https://www.youtube.com")
+        } else {
+            builder.header("X-YouTube-Client-Name", client.nameId.toString())
+            builder.header("X-YouTube-Client-Version", client.version)
+        }
+        val vd = visitorData
+        if (!vd.isNullOrBlank()) builder.header("X-Goog-Visitor-Id", vd)
         if (!authToken.isNullOrBlank()) {
             builder.header("Authorization", "Bearer $authToken")
         }
-        val request = builder.build()
-        http.newCall(request).execute().use { response ->
+        http.newCall(builder.build()).execute().use { response ->
             val text = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 throw IOException("HTTP ${response.code}: ${text.take(200)}")
             }
-            JSONObject(text)
+            val json = JSONObject(text)
+            if (visitorData.isNullOrBlank()) {
+                val found = json.optJSONObject("responseContext")
+                    ?.optString("visitorData").orEmpty()
+                if (found.isNotBlank()) visitorData = found
+            }
+            json
         }
     }
 
@@ -122,28 +191,84 @@ class InnertubeClient(private val apiKey: String = BuildConfig.YT_API_KEY) {
         return collectVideos(post("browse", body, WEB_UA, authToken))
     }
 
-    /** Ambil daftar format stream (URL langsung) untuk sebuah video. */
-    suspend fun player(videoId: String, authToken: String? = null): VideoStreams {
+    /**
+     * Ambil stream untuk sebuah video. Klien dicoba berurutan; stream yang
+     * ditolak googlevideo (mis. 403) dilewati dan klien berikutnya dicoba.
+     * [skipClients] dipakai pemutar untuk meminta klien lain setelah error saat
+     * memutar (lihat VideoStreams.client).
+     */
+    suspend fun player(
+        videoId: String,
+        authToken: String? = null,
+        skipClients: Set<String> = emptySet()
+    ): VideoStreams {
+        if (visitorData.isNullOrBlank()) {
+            // Tarik visitorData dulu; gagal pun tidak masalah.
+            runCatching { post("visitor_id", JSONObject().put("context", context(webClient())), WEB_UA) }
+        }
+        val reasons = LinkedHashSet<String>()
+        var fallback: VideoStreams? = null
+        for (c in playerClients) {
+            if (c.id in skipClients) continue
+            if (c.needsAuth && authToken.isNullOrBlank()) continue
+            val streams = try {
+                requestPlayer(c, videoId, if (c.supportsAuth) authToken else null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                reasons += (e.message ?: "gagal").take(140)
+                continue
+            }
+            if (fallback == null) fallback = streams
+            if (probe(streams)) return streams
+            reasons += "${c.id}: stream ditolak server"
+        }
+        // Semua klien gagal di probe: kembalikan hasil pertama, biar pemutar
+        // yang menentukan (probe bisa salah negatif) dan UI bisa ganti klien.
+        fallback?.let { return it }
+        throw IOException(reasons.joinToString(" • ").ifBlank { "Video tidak bisa diputar" })
+    }
+
+    private suspend fun requestPlayer(
+        c: PlayerClient,
+        videoId: String,
+        authToken: String?
+    ): VideoStreams {
+        val clientJson = JSONObject(c.json.toString())
+        val vd = visitorData
+        if (!vd.isNullOrBlank()) clientJson.put("visitorData", vd)
+        val ctx = JSONObject().put("client", clientJson)
+        if (c.embedded) {
+            ctx.put("thirdParty", JSONObject().put("embedUrl", "https://www.youtube.com/"))
+        }
         val body = JSONObject()
-            .put("context", context(androidClient()))
+            .put("context", ctx)
             .put("videoId", videoId)
             .put(
                 "playbackContext",
                 JSONObject().put(
                     "contentPlaybackContext",
-                    JSONObject().put("vis", 0).put("splay", false)
+                    JSONObject()
+                        .put("html5Preference", "HTML5_PREF_WANTS")
+                        .put("vis", 0)
+                        .put("splay", false)
                 )
             )
             .put("racyCheckOk", true)
             .put("contentCheckOk", true)
-        val root = post("player", body, ANDROID_UA, authToken)
+        val root = post("player", body, c.userAgent, authToken, c)
 
         val playability = root.optJSONObject("playabilityStatus")
         val status = playability?.optString("status").orEmpty()
         if (status.isNotEmpty() && status != "OK") {
-            val reason = textOf(playability?.optJSONObject("reason"))
+            val reason = playability?.optString("reason")?.takeIf { it.isNotBlank() }
+                ?: textOf(
+                    playability?.optJSONObject("errorScreen")
+                        ?.optJSONObject("playerErrorMessageRenderer")
+                        ?.optJSONObject("reason")
+                )
                 ?: "Video tidak bisa diputar ($status)"
-            throw IOException(reason)
+            throw IOException("${c.id}: $reason")
         }
 
         val details = root.optJSONObject("videoDetails") ?: JSONObject()
@@ -155,17 +280,27 @@ class InnertubeClient(private val apiKey: String = BuildConfig.YT_API_KEY) {
                 val f = arr.optJSONObject(i) ?: continue
                 val url = f.optString("url")
                 if (url.isBlank()) continue // format cipher (butuh decipher) dilewati
+                if (f.optString("type") == "FORMAT_STREAM_TYPE_OTF") continue // tidak bisa progresif
+                val clen = f.opt("contentLength")?.toString()?.toLongOrNull()
+                    ?: CLEN_REGEX.find(url)?.groupValues?.get(1)?.toLongOrNull()
+                    ?: 0L
                 formats += StreamFormat(
                     itag = f.optInt("itag"),
                     url = url,
                     mimeType = f.optString("mimeType"),
-                    codecs = f.optString("codecs"),
+                    codecs = codecsOf(f.optString("mimeType")),
                     bitrate = f.optInt("averageBitrate", f.optInt("bitrate")),
                     width = f.optInt("width"),
                     height = f.optInt("height"),
-                    contentLength = f.opt("contentLength")?.toString()?.toLongOrNull() ?: 0L
+                    contentLength = clen,
+                    isDefaultAudio = f.optJSONObject("audioTrack")
+                        ?.optBoolean("audioIsDefault", true) ?: true
                 )
             }
+        }
+        val hls = streaming.optString("hlsManifestUrl").takeIf { it.isNotBlank() }
+        if (formats.isEmpty() && hls == null) {
+            throw IOException("${c.id}: tidak ada stream yang bisa diputar")
         }
         return VideoStreams(
             videoId = videoId,
@@ -174,9 +309,32 @@ class InnertubeClient(private val apiKey: String = BuildConfig.YT_API_KEY) {
             description = details.optString("shortDescription"),
             channelId = details.optString("channelId"),
             formats = formats,
-            isLive = details.optBoolean("isLiveContent")
+            isLive = details.optBoolean("isLive"),
+            client = c.id,
+            userAgent = c.userAgent,
+            hlsUrl = hls
         )
     }
+
+    /**
+     * Uji cepat apakah server mau melayani stream ini (range terbatas, UA
+     * klien yang sama). Error jaringan dianggap lolos; hanya penolakan HTTP
+     * yang membuat klien dilewati.
+     */
+    private suspend fun probe(s: VideoStreams): Boolean = withContext(Dispatchers.IO) {
+        val target = s.formats.firstOrNull { it.isAudio() }?.url
+            ?: s.formats.firstOrNull()?.url
+        val url = target ?: s.hlsUrl ?: return@withContext true
+        runCatching {
+            val b = Request.Builder().url(url).header("User-Agent", s.userAgent)
+            if (target != null) b.header("Range", "bytes=0-1023")
+            http.newCall(b.build()).execute().use { it.code == 200 || it.code == 206 }
+        }.getOrDefault(true)
+    }
+
+    /** `audio/mp4; codecs="mp4a.40.2"` -> `mp4a.40.2`; mimeType tanpa codecs -> "". */
+    private fun codecsOf(mimeType: String): String =
+        Regex("""codecs="([^"]*)"""").find(mimeType)?.groupValues?.get(1).orEmpty()
 
     // ------------------------------------------------------------------ parsing
 
@@ -278,9 +436,16 @@ class InnertubeClient(private val apiKey: String = BuildConfig.YT_API_KEY) {
     }
 
     companion object {
+        private val CLEN_REGEX = Regex("""[?&]clen=(\d+)""")
         private const val WEB_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"
-        private const val ANDROID_UA =
-            "com.google.android.youtube/20.02.37 (Linux; U; Android 15) gzip"
+        private const val UA_ANDROID_VR =
+            "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+        private const val UA_ANDROID =
+            "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip"
+        private const val UA_IOS =
+            "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
+        private const val UA_TV =
+            "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version"
     }
 }

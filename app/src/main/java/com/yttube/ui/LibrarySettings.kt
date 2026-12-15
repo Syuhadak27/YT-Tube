@@ -183,13 +183,13 @@ fun LibraryScreen(
                 Text("Video yang ditandai suka akan muncul di sini.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        items(likedAll, key = { it.id }) { item ->
+        items(likedAll, key = { "liked_${it.id}" }) { item ->
             VideoRow(item, onClick = { onOpenVideo(item) })
         }
 
         if (syncState.watchLater.isNotEmpty()) {
             item { SectionTitle("Tonton nanti (akun)") }
-            items(syncState.watchLater, key = { it.id }) { item ->
+            items(syncState.watchLater, key = { "wl_${it.id}" }) { item ->
                 VideoRow(item, onClick = { onOpenVideo(item) })
             }
         }
@@ -206,7 +206,7 @@ fun LibraryScreen(
                 Text("Belum ada riwayat.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        items(historyAll, key = { it.id }) { item ->
+        items(historyAll, key = { "hist_${it.id}" }) { item ->
             VideoRow(item, onClick = { onOpenVideo(item) })
         }
 

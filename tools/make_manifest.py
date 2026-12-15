@@ -17,7 +17,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 def version_code(name: str) -> int:
     major, minor, patch = (int(p) for p in name.split(".")[:3])
-    return major * 10000 + minor * 100 + patch
+    # Harus sama dengan versionCode di app/build.gradle.kts (0.2.1 -> 210, 0.2.2 -> 220).
+    return major * 1000 + minor * 100 + patch * 10
 
 
 def changelog_lines(version: str) -> list:

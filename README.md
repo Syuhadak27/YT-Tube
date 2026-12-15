@@ -14,6 +14,15 @@ daftar fitur (lihat `NOTICE.md`).
 > Login akun Google + sync (subscriptions, history, like, playlist) direncanakan
 > sebagai tahap berikutnya — lihat roadmap di bawah.
 
+## Cara kerja pemutar
+
+`InnertubeClient.player()` meminta stream lewat beberapa klien berurutan
+(ANDROID_VR → ANDROID → TV → TV embedded → iOS/HLS) dan menguji tiap hasil
+dengan request range kecil; klien yang ditolak googlevideo (403) dilewati.
+`YoutubeChunkedDataSource` membaca stream per potongan 4 MB (range terbatas)
+sambil melaporkan panjang file penuh ke ExoPlayer. Bila pemutaran gagal,
+`VideoScreen` otomatis berganti ke klien berikutnya dan lanjut dari posisi terakhir.
+
 ## Roadmap
 
 - [ ] Login akun (device-code OAuth) + sync dua arah: subscriptions, history,
@@ -29,7 +38,7 @@ Build resmi lewat GitHub Actions (push tag `v*` → rilis APK + `yttube.json`).
 Sekali di Actions, build lokal:
 
 ```bash
-export YT_API_KEY=...        # kunci Innertube (wajib agar search/player bekerja)
+export YT_API_KEY=...        # kunci Innertube (opsional; tanpa kunci request dikirim tanpa parameter key)
 bash build.sh                # release -> apk_output/
 bash build.sh debug          # debug
 bash build.sh clean          # cache build dari nol

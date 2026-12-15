@@ -22,6 +22,8 @@ import java.util.concurrent.TimeUnit
  */
 object Downloader {
 
+    private const val CHUNK = 4L * 1024L * 1024L
+
     private val http = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
@@ -41,7 +43,7 @@ object Downloader {
         }
         val name = sanitize(streams.title) + "." + ext
         val tmp = File(File(context.cacheDir, "downloads").apply { mkdirs() }, streams.videoId + "." + ext)
-        fetchToFile(format.url, tmp, onProgress)
+        fetchToFile(format, streams.userAgent, tmp, onProgress)
         val uri = publish(context, tmp, name, format.mimeType.substringBefore(";"), true)
         DownloadItem(streams.videoId, streams.title, streams.author, name, "audio", uri)
     }
@@ -51,45 +53,85 @@ object Downloader {
         streams: VideoStreams,
         onProgress: (Float) -> Unit
     ): DownloadItem = withContext(Dispatchers.IO) {
-        val video = streams.bestVideo() ?: throw IOException("Tidak ada format video")
-        val audio = streams.bestAudio() ?: throw IOException("Tidak ada format audio")
+        val video = streams.bestMp4Video() ?: throw IOException("Tidak ada format video MP4 (H.264)")
         val dir = File(context.cacheDir, "downloads").apply { mkdirs() }
+        val name = sanitize(streams.title) + ".mp4"
+        if (video.isMuxed()) {
+            // Format gabungan (video+audio sekaligus): cukup unduh tanpa mux.
+            val whole = File(dir, streams.videoId + ".merged.mp4")
+            fetchToFile(video, streams.userAgent, whole) { onProgress(it * 0.95f) }
+            val uri = publish(context, whole, name, "video/mp4", false)
+            onProgress(1f)
+            return@withContext DownloadItem(streams.videoId, streams.title, streams.author, name, "video", uri)
+        }
+        val audio = streams.bestAudio() ?: throw IOException("Tidak ada format audio")
         val vFile = File(dir, streams.videoId + ".video.mp4")
         val aFile = File(dir, streams.videoId + ".audio.m4a")
-        fetchToFile(video.url, vFile) { onProgress(it * 0.6f) }
-        fetchToFile(audio.url, aFile) { onProgress(0.6f + it * 0.3f) }
+        fetchToFile(video, streams.userAgent, vFile) { onProgress(it * 0.6f) }
+        fetchToFile(audio, streams.userAgent, aFile) { onProgress(0.6f + it * 0.3f) }
         val outFile = File(dir, streams.videoId + ".merged.mp4")
         mux(vFile, aFile, outFile)
         onProgress(0.95f)
-        val name = sanitize(streams.title) + ".mp4"
         val uri = publish(context, outFile, name, "video/mp4", false)
         onProgress(1f)
         DownloadItem(streams.videoId, streams.title, streams.author, name, "video", uri)
     }
 
-    private fun fetchToFile(url: String, out: File, onProgress: (Float) -> Unit) {
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", "com.google.android.youtube/20.02.37 (Linux; U; Android 15) gzip")
-            .build()
-        http.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-            val body = response.body ?: throw IOException("Body kosong")
-            val total = body.contentLength()
+    /**
+     * Unduh satu format ke file, per potongan 4 MiB dengan header Range
+     * terbatas — googlevideo membalas 403 untuk GET tanpa range / range
+     * terbuka. User-Agent harus sama dengan klien Innertube yang menghasilkan URL.
+     */
+    private fun fetchToFile(
+        format: StreamFormat,
+        userAgent: String,
+        out: File,
+        onProgress: (Float) -> Unit
+    ) {
+        val ua = userAgent.ifBlank { "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip" }
+        val total = format.contentLength
+        if (out.exists()) out.delete()
+        out.outputStream().use { output ->
             var done = 0L
-            body.byteStream().use { input ->
-                out.outputStream().use { output ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val read = input.read(buf)
-                        if (read < 0) break
-                        output.write(buf, 0, read)
-                        done += read
-                        if (total > 0) onProgress(done.toFloat() / total.toFloat())
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val end = if (total > 0) minOf(done + CHUNK, total) - 1 else done + CHUNK - 1
+                val request = Request.Builder()
+                    .url(format.url)
+                    .header("User-Agent", ua)
+                    .header("Range", "bytes=$done-$end")
+                    .build()
+                var got = 0L
+                var reachedEof = false
+                http.newCall(request).execute().use { response ->
+                    if (response.code == 416 && total <= 0) {
+                        reachedEof = true
+                        return@use
                     }
+                    if (response.code != 200 && response.code != 206) {
+                        throw IOException("HTTP ${response.code}")
+                    }
+                    val body = response.body ?: throw IOException("Body kosong")
+                    body.byteStream().use { input ->
+                        while (true) {
+                            val read = input.read(buf)
+                            if (read < 0) break
+                            output.write(buf, 0, read)
+                            got += read
+                            done += read
+                            if (total > 0) onProgress((done.toFloat() / total.toFloat()).coerceAtMost(1f))
+                        }
+                    }
+                    // Server mengabaikan Range dan mengirim seluruh file (200): selesai.
+                    if (response.code == 200) reachedEof = true
                 }
+                if (reachedEof) break
+                if (total > 0 && done >= total) break
+                if (total <= 0 && got < CHUNK) break
+                if (got == 0L) throw IOException("Unduhan berhenti pada byte $done")
             }
         }
+        onProgress(1f)
     }
 
     /** Gabungkan track video+audio (mp4) dengan MediaExtractor/MediaMuxer. */
@@ -131,8 +173,8 @@ object Downloader {
             }
             muxer.stop()
         } finally {
-            extractors.forEach { try { it.first.release() } catch (_: Exception) {} }
-            try { muxer.release() } catch (_: Exception) {}
+            extractors.forEach { try { it.first.release() } catch (e: Exception) {} }
+            try { muxer.release() } catch (e: Exception) {}
         }
     }
 

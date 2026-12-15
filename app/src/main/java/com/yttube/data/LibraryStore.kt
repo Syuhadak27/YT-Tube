@@ -94,7 +94,7 @@ class LibraryStore(context: Context) {
                 subscriptions = root.optJSONArray("subs").toChannels(),
                 downloads = root.optJSONArray("downloads").toDownloads()
             )
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             Library()
         }
     }
@@ -123,7 +123,7 @@ class LibraryStore(context: Context) {
             val tmp = File(file.parentFile, "yttube_library.json.tmp")
             tmp.writeText(root.toString())
             tmp.renameTo(file)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             // Penyimpanan gagal tidak boleh menjatuhkan pemutaran.
         }
     }

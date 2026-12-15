@@ -45,7 +45,7 @@ fun NetworkImage(
                     val bytes = response.body?.bytes() ?: return@use null
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 null
             }
         }

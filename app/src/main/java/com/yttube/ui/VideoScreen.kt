@@ -136,25 +136,52 @@ fun VideoScreen(
     var sleepMinutes by remember { mutableIntStateOf(0) }
     var sleepJob by remember { mutableStateOf<Job?>(null) }
     var playerError by remember(item.id) { mutableStateOf<String?>(null) }
+    // Klien Innertube yang sudah dicoba untuk video ini (fallback otomatis saat stream ditolak).
+    var triedClients by remember(item.id) { mutableStateOf<Set<String>>(emptySet()) }
+    var retrying by remember(item.id) { mutableStateOf(false) }
+
+    suspend fun fetchStreams(skip: Set<String>): VideoStreams {
+        val authToken = if (account.isLoggedIn) {
+            if (account.accessTokenFresh()) account.accessToken
+            else runCatching { ytData.refreshTokens(); account.accessToken }.getOrNull()
+        } else null
+        return innertube.player(item.id, authToken, skip)
+    }
 
     fun replayCurrent() {
         val s = streams ?: return
         val p = PlaybackEngine.player(context)
         val keep = p.currentPosition
         runCatching {
-            PlaybackEngine.playStreams(context, s, audioOnly, selectedItag)
-            if (keep > 0) p.seekTo(keep)
+            PlaybackEngine.playStreams(context, s, audioOnly, selectedItag, keep)
+        }
+    }
+
+    /** Minta URL stream baru dari awal (URL lama bisa kedaluwarsa/ditolak) lalu putar. */
+    fun retryFresh() {
+        if (retrying) return
+        retrying = true
+        playerError = null
+        val resume = PlaybackEngine.player(context).currentPosition
+        scope.launch {
+            try {
+                val s = fetchStreams(emptySet())
+                triedClients = setOf(s.client)
+                streams = s
+                PlaybackEngine.playStreams(context, s, audioOnly, selectedItag, resume)
+            } catch (e: Exception) {
+                playerError = e.message ?: "Gagal memuat ulang stream"
+            } finally {
+                retrying = false
+            }
         }
     }
 
     LaunchedEffect(item.id) {
         loading = true; error = null
         try {
-            val authToken = if (account.isLoggedIn) {
-                if (account.accessTokenFresh()) account.accessToken
-                else runCatching { ytData.refreshTokens(); account.accessToken }.getOrNull()
-            } else null
-            val s = innertube.player(item.id, authToken)
+            val s = fetchStreams(emptySet())
+            triedClients = setOf(s.client)
             streams = s
             library.recordHistory(
                 VideoItem(
@@ -189,10 +216,35 @@ fun VideoScreen(
 
             override fun onPlayerError(error: PlaybackException) {
                 val code = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
-                playerError = if (code != null) {
+                val failMsg = if (code != null) {
                     "Gagal memutar stream (HTTP $code). Ketuk tombol putar untuk mencoba lagi."
                 } else {
                     "Gagal memutar video. Ketuk tombol putar untuk mencoba lagi."
+                }
+                val current = streams
+                if (current == null || retrying || PlaybackEngine.currentVideoId != item.id) {
+                    playerError = failMsg
+                    return
+                }
+                // Stream ditolak/putus: otomatis ganti ke klien Innertube berikutnya
+                // dan lanjut dari posisi terakhir.
+                val skip = triedClients + current.client
+                val resume = enginePlayer.currentPosition
+                retrying = true
+                scope.launch {
+                    try {
+                        val s = fetchStreams(skip)
+                        triedClients = skip + s.client
+                        streams = s
+                        playerError = null
+                        PlaybackEngine.playStreams(context, s, audioOnly, selectedItag, resume)
+                    } catch (e: Exception) {
+                        // Semua klien habis: reset agar ketukan putar mengulang dari awal.
+                        triedClients = emptySet()
+                        playerError = failMsg
+                    } finally {
+                        retrying = false
+                    }
                 }
             }
         }
@@ -342,8 +394,7 @@ fun VideoScreen(
                 IconButton(onClick = {
                     val p = PlaybackEngine.player(context)
                     if (playerError != null || p.playbackState == Player.STATE_IDLE) {
-                        playerError = null
-                        replayCurrent()
+                        retryFresh()
                     } else if (p.isPlaying) {
                         p.pause()
                     } else {

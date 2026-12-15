@@ -24,8 +24,8 @@ android {
         applicationId = "com.yttube"
         minSdk = 26
         targetSdk = 35
-        versionCode = 210
-        versionName = "0.2.1"
+        versionCode = 220
+        versionName = "0.2.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Kunci Innertube publik (AIza...) tidak di-commit ke repo publik.
         // Diisi CI dari GitHub Secrets: -PytApiKey=... atau env YT_API_KEY.
@@ -78,6 +78,11 @@ android {
         compose = true
         buildConfig = true
     }
+    // Media3 memakai API @UnstableApi; lint tidak boleh menggagalkan build rilis.
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
     splits {
         abi {
             isEnable = true
@@ -104,6 +109,7 @@ dependencies {
 
     // Player + background media session (notifikasi, lockscreen, headset).
     implementation("androidx.media3:media3-exoplayer:1.5.1")
+    implementation("androidx.media3:media3-exoplayer-hls:1.5.1")
     implementation("androidx.media3:media3-session:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
 
