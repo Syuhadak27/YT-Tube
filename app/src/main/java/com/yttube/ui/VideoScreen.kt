@@ -188,7 +188,7 @@ fun VideoScreen(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                val code = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.statusCode
+                val code = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
                 playerError = if (code != null) {
                     "Gagal memutar stream (HTTP $code). Ketuk tombol putar untuk mencoba lagi."
                 } else {

@@ -106,12 +106,13 @@ object PlaybackEngine {
      * sedangkan range terbatas (bytes=0-4194303, dst.) dibalas 206.
      */
     private fun boundedProgressive(context: Context, format: StreamFormat): MediaSource {
-        val http = DefaultHttpDataSource.Factory()
+        val httpFactory = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
             .setUserAgent(ANDROID_UA)
-            .createDataSource()
-        val bounded = BoundedRangeDataSource(http, format.contentLength)
-        return ProgressiveMediaSource.Factory(bounded)
+        val boundedFactory = androidx.media3.datasource.DataSource.Factory {
+            BoundedRangeDataSource(httpFactory.createDataSource(), format.contentLength)
+        }
+        return ProgressiveMediaSource.Factory(boundedFactory)
             .createMediaSource(MediaItem.fromUri(format.url))
     }
 

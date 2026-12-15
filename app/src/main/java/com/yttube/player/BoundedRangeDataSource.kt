@@ -1,9 +1,9 @@
 package com.yttube.player
 
 import androidx.media3.common.C
-import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.TransferListener
 import java.io.IOException
 
 /**
@@ -21,13 +21,13 @@ class BoundedRangeDataSource(
     private val totalLength: Long
 ) : HttpDataSource {
 
-    override fun addTransferListener(listener: DataSource.TransferListener) {
+    override fun addTransferListener(listener: TransferListener) {
         delegate.addTransferListener(listener)
     }
 
     @Throws(IOException::class)
     override fun open(dataSpec: DataSpec): Long {
-        val bounded = if (dataSpec.length == C.LENGTH_UNSET) {
+        val bounded = if (dataSpec.length == C.LENGTH_UNSET.toLong()) {
             val remaining = if (totalLength > 0) totalLength - dataSpec.position else CHUNK
             val length = if (remaining > 0) minOf(CHUNK, remaining) else CHUNK
             dataSpec.buildUpon().setLength(length).build()
