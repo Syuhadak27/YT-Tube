@@ -52,6 +52,18 @@ class BoundedRangeDataSource(
 
     override fun getResponseCode(): Int = delegate.responseCode
 
+    override fun setRequestProperty(name: String, value: String) {
+        delegate.setRequestProperty(name, value)
+    }
+
+    override fun clearRequestProperty(name: String) {
+        delegate.clearRequestProperty(name)
+    }
+
+    override fun clearAllRequestProperties() {
+        delegate.clearAllRequestProperties()
+    }
+
     companion object {
         private const val CHUNK: Long = 4 * 1024 * 1024
     }
