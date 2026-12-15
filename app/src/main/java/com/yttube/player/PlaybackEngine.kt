@@ -5,11 +5,14 @@ import android.net.Uri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import com.yttube.data.StreamFormat
 import com.yttube.data.VideoStreams
 import java.io.File
 
@@ -20,6 +23,11 @@ import java.io.File
  * di background. Tidak ada player kedua.
  */
 object PlaybackEngine {
+
+    // UA harus sama dengan konteks klien ANDROID yang dipakai InnertubeClient
+    // saat meminta URL stream, agar server googlevideo konsisten.
+    private const val ANDROID_UA =
+        "com.google.android.youtube/20.02.37 (Linux; U; Android 15) gzip"
 
     @Volatile
     private var exo: ExoPlayer? = null
@@ -38,7 +46,7 @@ object PlaybackEngine {
         val app = context.applicationContext
         val dataSource = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
-            .setUserAgent("YT Tube/0.1.0 Android")
+            .setUserAgent(ANDROID_UA)
         val player = ExoPlayer.Builder(app)
             .setMediaSourceFactory(DefaultMediaSourceFactory(app).setDataSourceFactory(dataSource))
             .setHandleAudioBecomingNoisy(true)
@@ -74,27 +82,37 @@ object PlaybackEngine {
         val video = if (startAudioOnly) null
         else (videoItag?.let { streams.videoByItag(it) } ?: streams.bestVideo())
 
-        val dataSource = DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(true)
-            .setUserAgent("YT Tube/0.1.0 Android")
-        val progressive = ProgressiveMediaSource.Factory(dataSource)
-
         val source = when {
             video != null && audio != null && video.itag != audio.itag ->
                 MergingMediaSource(
-                    progressive.createMediaSource(MediaItem.fromUri(video.url)),
-                    progressive.createMediaSource(MediaItem.fromUri(audio.url))
+                    boundedProgressive(context, video),
+                    boundedProgressive(context, audio)
                 )
             else -> {
                 val only = audio ?: video
                     ?: throw IllegalStateException("Tidak ada format stream yang bisa diputar")
-                progressive.createMediaSource(MediaItem.fromUri(only.url))
+                boundedProgressive(context, only)
             }
         }
         player.setMediaSource(source)
         player.prepare()
         player.playWhenReady = true
         PlaybackService.start(context)
+    }
+
+    /**
+     * Source progresif dengan range terbatas per format. Terbukti perlu:
+     * googlevideo membalas 403 untuk request range terbuka (bytes=0-),
+     * sedangkan range terbatas (bytes=0-4194303, dst.) dibalas 206.
+     */
+    private fun boundedProgressive(context: Context, format: StreamFormat): MediaSource {
+        val http = DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setUserAgent(ANDROID_UA)
+            .createDataSource()
+        val bounded = BoundedRangeDataSource(http, format.contentLength)
+        return ProgressiveMediaSource.Factory(bounded)
+            .createMediaSource(MediaItem.fromUri(format.url))
     }
 
     /** Putar file unduhan lokal. */
@@ -104,9 +122,9 @@ object PlaybackEngine {
             file.extension.equals("mp3", ignoreCase = true) ||
             file.extension.equals("opus", ignoreCase = true)
         currentVideoId = videoId
-        val dataSource = DefaultHttpDataSource.Factory()
-        val source = ProgressiveMediaSource.Factory(dataSource)
-            .createMediaSource(MediaItem.fromUri(Uri.fromFile(file)))
+        val source = ProgressiveMediaSource.Factory(
+            DefaultDataSource.Factory(context.applicationContext)
+        ).createMediaSource(MediaItem.fromUri(Uri.fromFile(file)))
         player.setMediaSource(source)
         player.prepare()
         player.playWhenReady = true
@@ -118,9 +136,9 @@ object PlaybackEngine {
         val player = player(context)
         audioOnly = audioOnlyFlag
         currentVideoId = videoId
-        val dataSource = DefaultHttpDataSource.Factory()
-        val source = ProgressiveMediaSource.Factory(dataSource)
-            .createMediaSource(MediaItem.fromUri(uri))
+        val source = ProgressiveMediaSource.Factory(
+            DefaultDataSource.Factory(context.applicationContext)
+        ).createMediaSource(MediaItem.fromUri(uri))
         player.setMediaSource(source)
         player.prepare()
         player.playWhenReady = true

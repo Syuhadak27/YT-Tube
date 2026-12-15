@@ -1,5 +1,12 @@
 # Changelog YT Tube
 
+## 0.2.1 — 2026-12-15
+
+### Fixed
+
+- **Perbaikan pemutar (HTTP 403)** — stream googlevideo kini diminta dengan range terbatas mengikuti panjang format, sehingga video dan mode musik benar-benar bisa diputar.
+- **Pemulihan error pemutar** — tombol putar kini mencoba lagi dari awal bila stream sebelumnya gagal.
+
 ## 0.2.0 — 2026-12-15
 
 ### Added

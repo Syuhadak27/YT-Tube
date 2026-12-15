@@ -67,8 +67,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.yttube.data.ChannelRef
@@ -133,6 +135,7 @@ fun VideoScreen(
     var downloadMsg by remember { mutableStateOf<String?>(null) }
     var sleepMinutes by remember { mutableIntStateOf(0) }
     var sleepJob by remember { mutableStateOf<Job?>(null) }
+    var playerError by remember(item.id) { mutableStateOf<String?>(null) }
 
     fun replayCurrent() {
         val s = streams ?: return
@@ -176,8 +179,20 @@ fun VideoScreen(
     DisposableEffect(enginePlayer) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_READY || state == Player.STATE_BUFFERING) {
+                    playerError = null
+                }
                 if (state == Player.STATE_ENDED) {
                     upNextState.value.firstOrNull()?.let { onOpenNext(it) }
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                val code = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.statusCode
+                playerError = if (code != null) {
+                    "Gagal memutar stream (HTTP $code). Ketuk tombol putar untuk mencoba lagi."
+                } else {
+                    "Gagal memutar video. Ketuk tombol putar untuk mencoba lagi."
                 }
             }
         }
@@ -326,7 +341,14 @@ fun VideoScreen(
             ) {
                 IconButton(onClick = {
                     val p = PlaybackEngine.player(context)
-                    if (p.isPlaying) p.pause() else p.play()
+                    if (playerError != null || p.playbackState == Player.STATE_IDLE) {
+                        playerError = null
+                        replayCurrent()
+                    } else if (p.isPlaying) {
+                        p.pause()
+                    } else {
+                        p.play()
+                    }
                     playing = !playing
                 }) {
                     Icon(
@@ -343,6 +365,15 @@ fun VideoScreen(
                     Icon(Icons.Filled.SkipNext, contentDescription = "Berikutnya", modifier = Modifier.size(32.dp))
                 }
             }
+        }
+
+        playerError?.let { msg ->
+            Text(
+                msg,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
+            )
         }
 
         // Aksi: like, subscribe, unduh, kualitas, kecepatan, tidur, mode musik.

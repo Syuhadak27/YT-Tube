@@ -24,8 +24,8 @@ android {
         applicationId = "com.yttube"
         minSdk = 26
         targetSdk = 35
-        versionCode = 200
-        versionName = "0.2.0"
+        versionCode = 210
+        versionName = "0.2.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Kunci Innertube publik (AIza...) tidak di-commit ke repo publik.
         // Diisi CI dari GitHub Secrets: -PytApiKey=... atau env YT_API_KEY.
